@@ -1,0 +1,49 @@
+services:
+  db:
+    image: postgres:15
+    restart: always
+    environment:
+      POSTGRES_USER: trainer
+      POSTGRES_PASSWORD: securepassword
+      POSTGRES_DB: training_tracker
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U trainer -d training_tracker"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+    env_file:
+      - ./backend/.env
+    environment:
+      DATABASE_URL: postgresql://trainer:securepassword@db:5432/training_tracker
+      FRONTEND_URL: http://localhost:3000
+      FRONTEND_URLS: http://localhost:3000,http://127.0.0.1:3000,http://localhost:3001,http://127.0.0.1:3001
+      PORT: 4000
+    command: sh -c "npx prisma migrate deploy && npm run seed && npm run start"
+    ports:
+      - "4000:4000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    profiles:
+      - fullstack
+    build:
+      context: ./frontend
+    env_file:
+      - ./frontend/.env.local
+    ports:
+      - "3001:3000"
+    depends_on:
+      - backend
+
+volumes:
+  pgdata:
